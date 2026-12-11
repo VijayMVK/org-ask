@@ -1,0 +1,217 @@
+<div class="page">
+  <header class="hero">
+    <div class="brand-block">
+      <div class="brand-mark" aria-hidden="true">OG</div>
+      <div>
+        <p class="eyebrow">Location Management : AI-014</p>
+        <h1>Organic Growth Ask</h1>
+      </div>
+    </div>
+  </header>
+
+  <section class="composer" aria-label="Ask Organic Growth">
+    <div class="composer-top">
+      <h2>Ask Organic Growth</h2>
+      <span class="hint">Ctrl + Enter to send</span>
+    </div>
+
+    @if (pendingClarification) {
+      <div class="clarify-hint">
+        <strong>Replying to the agent:</strong> {{ pendingClarification.clarification }}
+      </div>
+    }
+
+    <textarea
+      id="ask-input"
+      rows="3"
+      [(ngModel)]="question"
+      [placeholder]="
+        pendingClarification
+          ? 'Type your answer to the agent’s question…'
+          : 'e.g. Show me all new concessions opened in Germany this year.'
+      "
+      (keydown.control.enter)="ask()"
+    ></textarea>
+
+    <div class="composer-actions">
+      <label class="period-field">
+        <span>Period</span>
+        <input type="text" [(ngModel)]="period" placeholder="Optional · e.g. 2026" />
+      </label>
+
+      <label class="agent-toggle" title="Agent mode plans multiple verified searches, counts and comparisons">
+        <input type="checkbox" [(ngModel)]="agentMode" (ngModelChange)="onAgentModeChange()" />
+        <span class="switch" aria-hidden="true"></span>
+        <span class="agent-toggle-text">
+          <strong>Agent mode</strong>
+          <small>{{ agentMode ? 'Multi-step: compare, rank, retry, clarify' : 'Standard single search' }}</small>
+        </span>
+      </label>
+
+      <div class="action-btns">
+        <button type="button" class="btn ghost" (click)="resetGrid()">Reset</button>
+        <button
+          type="button"
+          class="btn primary"
+          [disabled]="loading || !question.trim()"
+          (click)="ask()"
+        >
+          @if (loading) {
+            <span class="spinner" aria-hidden="true"></span>
+            {{ agentMode ? 'Agent working…' : 'Searching…' }}
+          } @else {
+            Ask
+          }
+        </button>
+      </div>
+    </div>
+
+    <div class="examples">
+      <p class="examples-label">Try a question</p>
+      <div class="chip-row">
+        @for (ex of examples; track ex) {
+          <button type="button" class="chip" (click)="useExample(ex)">{{ ex }}</button>
+        }
+      </div>
+      @if (agentMode) {
+        <p class="examples-label agent-label">Agent questions · multi-step</p>
+        <div class="chip-row">
+          @for (ex of agentExamples; track ex) {
+            <button type="button" class="chip agent-chip" (click)="useExample(ex)">{{ ex }}</button>
+          }
+        </div>
+      }
+    </div>
+  </section>
+
+  @if (error) {
+    <div class="banner error" role="alert">{{ error }}</div>
+  }
+
+  @if (answer) {
+    <section class="answer panel-enter" aria-live="polite">
+      <div class="answer-head">
+        <div>
+          @if (answer.queryType === 'clarify') {
+            <p class="eyebrow">Agent needs one detail</p>
+            <h2>Clarifying question</h2>
+          } @else {
+            <p class="eyebrow">Grounded answer</p>
+            <h2>{{ answer.citations.length }} matching row{{ answer.citations.length === 1 ? '' : 's' }}</h2>
+          }
+        </div>
+        <div class="meta-badges">
+          <span class="badge teal">{{ answer.mode }}</span>
+          @if (answer.agentModel) {
+            <span class="badge soft">model: {{ answer.agentModel }}</span>
+          }
+          @if (answer.verification && answer.queryType !== 'clarify') {
+            <span class="badge verified">
+              {{ answer.verification.verifiedCitations }} citation{{ answer.verification.verifiedCitations === 1 ? '' : 's' }} verified
+            </span>
+          }
+          @if (answer.parseMode) {
+            <span class="badge soft">parse: {{ answer.parseMode }}</span>
+          }
+          @for (intent of answer.intents; track intent) {
+            <span class="badge soft">{{ intent }}</span>
+          }
+        </div>
+      </div>
+
+      @if (answer.agentFallback) {
+        <div class="banner warn">Agent was unavailable, so the standard Ask answered this question.</div>
+      }
+
+      <pre class="summary" [class.clarify]="answer.queryType === 'clarify'">{{ answer.summary }}</pre>
+
+      @if (answer.steps?.length) {
+        <div class="steps-block">
+          <h3>How I found this</h3>
+          <ol class="steps">
+            @for (s of answer.steps; track s.step) {
+              <li [attr.data-tool]="s.tool">
+                <span class="step-tool">{{ s.tool }}</span>
+                <span class="step-label">{{ s.label }}</span>
+              </li>
+            }
+          </ol>
+        </div>
+      }
+
+      @if (answer.citations.length) {
+        <div class="citations-block">
+          <h3>Citations · jump to grid</h3>
+          <div class="citation-grid">
+            @for (c of answer.citations; track c.id) {
+              <button type="button" class="citation-card" (click)="focusCitation(c)">
+                <span class="cite-id">{{ c.id }}</span>
+                <span class="cite-name">{{ c.locationName }}</span>
+                <span class="cite-meta">{{ c.reasonLabel }} · {{ c.period }} · {{ c.status }}</span>
+              </button>
+            }
+          </div>
+        </div>
+      }
+    </section>
+  }
+
+  <section class="grid-panel">
+    <div class="grid-head">
+      <div>
+        <p class="eyebrow">Review surface</p>
+        <h2>Organic Growth grid</h2>
+      </div>
+      <div class="grid-stats">
+        <span class="stat">
+          <strong>{{ filteredRows.length }}</strong>
+          showing
+        </span>
+        <span class="stat muted-stat">of {{ rows.length }}</span>
+      </div>
+    </div>
+
+    <div class="table-shell">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Location</th>
+            <th>Country</th>
+            <th>Region</th>
+            <th>Reason</th>
+            <th>Period</th>
+            <th>Status</th>
+            <th>Sales disc.</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of filteredRows; track r.id) {
+            <tr [id]="'row-' + r.id" [class.selected]="selectedId === r.id">
+              <td><code>{{ r.id }}</code></td>
+              <td class="loc">{{ r.locationName }}</td>
+              <td>{{ r.country }}</td>
+              <td>{{ r.region }}</td>
+              <td>{{ r.reasonLabel }}</td>
+              <td>{{ r.period }}</td>
+              <td>
+                <span
+                  class="status"
+                  [class.ready]="r.status === 'Ready for Review'"
+                  [class.approved]="r.status === 'Approved'"
+                >
+                  {{ r.status }}
+                </span>
+              </td>
+              <td>
+                <span class="disc" [class.yes]="r.salesDiscrepancy">
+                  {{ r.salesDiscrepancy ? 'Yes' : 'No' }}
+                </span>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
